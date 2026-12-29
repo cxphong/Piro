@@ -25,7 +25,12 @@ var server = http.createServer(app);
  * Listen on provided port, on all network interfaces.
  */
 
-server.listen(port);
+// Tạo hai bảng ledger_events và money_out nếu chưa có, không đụng tới bảng khác
+const { LedgerEvent, MoneyOut } = require('../models');
+Promise.all([LedgerEvent.sync(), MoneyOut.sync()]).then(() => server.listen(port), (err) => {
+  console.error('Không tạo được bảng ledger_events, money_out', err);
+  process.exit(1);
+});
 server.on('error', onError);
 server.on('listening', onListening);
 

@@ -1,0 +1,16 @@
+# Postgres riêng để chạy test. Dữ liệu nằm trong RAM, tắt là mất.
+name: omnipay-ledger
+services:
+  db:
+    image: postgres:16-alpine
+    command: postgres -c fsync=off -c max_connections=200
+    environment:
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ledger
+      POSTGRES_DB: ledger
+    ports: ["127.0.0.1:55432:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: pg_isready -U ledger -h 127.0.0.1
+      interval: 1s
+      retries: 30

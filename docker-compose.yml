@@ -15,6 +15,9 @@ services:
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
       - KAFKA_GROUP_ID=payment-checkout-group
       - SVIX_BASE_URL=http://svix:8071
+      - LEDGER_URL=http://ledger:8090
+      - LEDGER_API_TOKEN=${LEDGER_API_TOKEN:-}
+      - RELEASE_AFTER_DAYS=${RELEASE_AFTER_DAYS:-1}
       - SVIX_AUTH_TOKEN=change-me-please-32+chars
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:3002/health || exit 1"]
@@ -24,6 +27,8 @@ services:
   api:
     build: .
     container_name: api
+    environment:
+      - LEDGER_URL=http://ledger:8090
     ports:
       - "3000:3000"
     depends_on:
@@ -102,6 +107,41 @@ services:
       - "8080:8080"   # health endpoint
     restart: unless-stopped
 
+  # Sổ kế toán. Có database riêng, không cho service nào khác ghi vào
+  ledger:
+    build: ./ledger
+    container_name: ledger
+    restart: unless-stopped
+    depends_on:
+      ledger-db:
+        condition: service_healthy
+    environment:
+      - LEDGER_DATABASE_URL=postgres://ledger:${LEDGER_DB_PASSWORD:-ledger}@ledger-db:5432/ledger
+      - LEDGER_API_TOKEN=${LEDGER_API_TOKEN:-}
+      - LEDGER_ADDR=0.0.0.0:8090
+      - LEDGER_ALERT_WEBHOOK=${LEDGER_ALERT_WEBHOOK:-}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  ledger-db:
+    image: postgres:16
+    container_name: ledger-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ${LEDGER_DB_PASSWORD:-ledger}
+      POSTGRES_DB: ledger
+    volumes:
+      - ledger_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
   # Optional: nice web UI to see topics/messages
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
@@ -163,3 +203,4 @@ volumes:
   kafka_data:
   debezium_data:
   redis_data:
+  ledger_data:

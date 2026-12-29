@@ -18,6 +18,7 @@ var changellyRouter = require('./routes/webhooks/changelly');
 var subscriptionRouter = require('./routes/subscription');
 var whopWebhookRouter = require('./routes/webhooks/whop'); // ⚠️ renamed to avoid clash
 var sessionRouter = require('./routes/session');
+var shopMoneyRouter = require('./routes/shop-money');
 var app = express();
 var cors = require('cors');
 
@@ -46,6 +47,9 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
+
+// Shop gọi bằng API key riêng, không đi qua chữ ký của link checkout ở dưới
+app.use(shopMoneyRouter);
 
 // 3) Skip auth for public endpoints (webhooks, docs, sessions, test)
 app.use((req, res, next) => {

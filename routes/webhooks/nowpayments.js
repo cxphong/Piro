@@ -4,16 +4,21 @@ const router = express.Router();
 const { Payment } = require("../../models");
 const { nowpayment_status_transit_to } = require("../../lib/nowpayment_status");
 const { NowpaymentWh, Outbox } = require("../../models");
+const { recordNowpayments } = require("../../lib/ledger-events");
 const crypto = require("crypto");
 const { NOWPAYMENTS_IPN_SECRET_KEY } = process.env;
 const { sequelize } = require("../../models");
 
-verifyNowpayments = (req) => {
-    const signature = req.headers["x-nowpayments-sig"];
-    const body = req.body;
-    const expectedSignature = crypto.createHmac("sha512", NOWPAYMENTS_IPN_SECRET_KEY).update(JSON.stringify(body)).digest("hex");
+// NOWPayments ký trên JSON đã sắp key theo bảng chữ cái, kể cả object bên trong
+const sortKeys = (v) => (v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])]))
+  : v);
 
-    return signature === expectedSignature;
+const verifyNowpayments = (req) => {
+    const given = Buffer.from(String(req.headers["x-nowpayments-sig"] || ""));
+    const expected = Buffer.from(crypto.createHmac("sha512", NOWPAYMENTS_IPN_SECRET_KEY).update(JSON.stringify(sortKeys(req.body))).digest("hex"));
+
+    return given.length === expected.length && crypto.timingSafeEqual(given, expected);
 }
 
 function normalizeNowpayments(body) {
@@ -92,9 +97,12 @@ router.post('/', async (req, res) => {
         lock: t.LOCK.UPDATE
       });
 
+      // Tiền về là sự thật, nên báo cho ledger kể cả khi không thấy đơn hoặc trạng thái không chuyển được
+      await recordNowpayments(raw, payment, t);
+
       if (!payment) {
         console.log('Payment not found for webhook:', event);
-        return res.sendStatus(200);
+        return;
       }
 
       console.log('Payment found for webhook:', payment);
@@ -104,7 +112,7 @@ router.post('/', async (req, res) => {
 
       if (next === payment.status) {
         console.log('No state change for webhook:', event);
-        return res.sendStatus(200);
+        return;
       }
 
       // 5) Apply state change and enqueue side-effects in the same tx
@@ -115,10 +123,10 @@ router.post('/', async (req, res) => {
         nowpaymentWhId: nowpaymentWh.id,
         userId: payment.user_id
       }, { transaction: t });
-
-      // 6) All good → ack
-      res.sendStatus(200);
     });
+
+    // 6) Commit xong mới ack. Ack trước mà commit hỏng thì provider không gửi lại, mất luôn sự kiện
+    res.sendStatus(200);
   } catch (e) {
     console.error('NOWPayments webhook error', e);
     // Fail → let provider retry

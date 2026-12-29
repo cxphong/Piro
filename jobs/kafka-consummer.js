@@ -2,6 +2,9 @@ const { Kafka } = require("kafkajs");
 const { processOne } = require("./dispatcher");
 const db = require("./models");
 
+require("dotenv").config();
+require("./ledger-sender").start(); // không phụ thuộc Kafka
+
 const kafka = new Kafka({
     clientId: "payment-checkout",
     brokers: [process.env.KAFKA_BOOTSTRAP_SERVERS],

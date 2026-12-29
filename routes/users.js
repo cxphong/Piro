@@ -1,7 +1,7 @@
 var express = require('express');
 var router = express.Router();
 const { User } = require('../models');
-const { generateApiKey } = require('../lib/crypto-utils');
+const { generateApiKey, hashSecret } = require('../lib/crypto-utils');
 const { ApiKey } = require('../models');
 
 /* GET users listing. */
