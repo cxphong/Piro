@@ -6,7 +6,7 @@ const { ApiKey } = require('../models');
 
 /* GET users listing. */
 router.get('/', async function(req, res, next) {
-    const users = await User.findAll();
+    const users = await User.findAll({ attributes: { exclude: ['client_secret'] } });
     res.json(users);
 });
 

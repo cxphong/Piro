@@ -1,5 +1,6 @@
 const { ChangellyFiatClient } = require('@changelly/fiat-api-sdk-node');
 const { ChangellyOrder, Payment, Provider } = require('../models');
+const { checkoutPrice } = require('../lib/checkout-price');
 
 const client = new ChangellyFiatClient({
     privateKey: process.env.CHANGEL_PRIVATE_KEY,
@@ -17,7 +18,10 @@ const generateRandomId = (length) => {
 }
 
 const onrampHandler = async (req, res) => {
-    const { amount, provider_code } = req.body;
+    const { provider_code } = req.body;
+    const price = await checkoutPrice(req.session);
+    if (price?.currency !== 'usd') return res.status(400).json({ error: price ? 'only_usd_supported' : 'session_has_no_price' });
+    const { amount } = price;
 
     const orderData = {
         "externalOrderId": generateRandomId(12),

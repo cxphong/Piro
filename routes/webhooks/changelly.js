@@ -4,6 +4,7 @@ const { ChangellyWh, Outbox } = require("../../models");
 const { sequelize } = require("../../models");
 const { Payment } = require("../../models");
 const { changelly_status_transit_to } = require("../../lib/changelly_status");
+const { verifyChangelly, requireSignature } = require("../../lib/webhook-signature");
 
 function normalizeChangelly(evt) {
   const up = (s) => (typeof s === 'string' ? s.toUpperCase() : null);
@@ -75,7 +76,7 @@ function normalizeChangelly(evt) {
  *       200:
  *         description: Successfully processed event
  */
-router.post('/', async (req, res) => {
+router.post('/', requireSignature('changelly', verifyChangelly), async (req, res) => {
   try {
     const raw = req.body;
     const event = normalizeChangelly(raw);

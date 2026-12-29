@@ -12,6 +12,7 @@ var providersRouter = require('./routes/provider');
 var whopRouter = require('./routes/whop'); // business routes for whop
 var paymentRouter = require('./routes/payment');
 var authMiddleware = require('./middleware/auth');
+var adminAuth = require('./middleware/admin-auth');
 var nowpaymentsRouter = require('./routes/webhooks/nowpayments');
 var testRouter = require('./routes/test');
 var changellyRouter = require('./routes/webhooks/changelly');
@@ -27,7 +28,8 @@ app.set('views', path.join(__dirname, 'views'));
 app.set('view engine', 'jade');
 
 app.use(logger('dev'));
-app.use(express.json());
+// Giữ lại đúng từng byte đã nhận, để kiểm tra chữ ký webhook
+app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -51,6 +53,15 @@ app.use((req, res, next) => {
 // Shop gọi bằng API key riêng, không đi qua chữ ký của link checkout ở dưới
 app.use(shopMoneyRouter);
 
+// Link checkout nằm trong tay khách, nên chỉ mở được đúng những đường dẫn này. Còn lại là trang quản trị
+const CHECKOUT_ROUTES = [
+  ['POST', /^\/payments\/?$/],
+  ['GET', /^\/payments\/[^/]+\/?$/],
+  ['GET', /^\/providers\/?$/],
+  ['GET', /^\/subscriptions\/?$/],
+];
+const isCheckoutRoute = (req) => CHECKOUT_ROUTES.some(([method, path]) => req.method === method && path.test(req.path));
+
 // 3) Skip auth for public endpoints (webhooks, docs, sessions, test)
 app.use((req, res, next) => {
   if (
@@ -64,7 +75,7 @@ app.use((req, res, next) => {
   ) {
     return next();
   }
-  return authMiddleware(req, res, next);
+  return isCheckoutRoute(req) ? authMiddleware(req, res, next) : adminAuth(req, res, next);
 });
 
 // Routers

@@ -4,11 +4,15 @@ const { NOWPAYMENTS_API_KEY } = process.env;
 const { Payment } = require('../models');
 const { Provider } = require('../models');
 const { nowpayment_status } = require('../lib/nowpayment_status');
+const { checkoutPrice, isShopPlan } = require('../lib/checkout-price');
 
 exports.handlerCryptoInvoice = async function handlerCryptoInvoice(req, res) {
+    const price = await checkoutPrice(req.session);
+    if (!price) return res.status(400).json({ error: 'session_has_no_price' });
+
     const payload = {
-        price_amount: req.body.price_amount,
-        price_currency: req.body.price_currency,
+        price_amount: price.amount,
+        price_currency: price.currency,
         pay_currency: req.body.pay_currency,
         success_url: req.body.success_url,
         cancel_url: req.body.cancel_url,
@@ -106,6 +110,10 @@ exports.handlerCryptoSubscription =  async function handlerCryptoSubscription(re
     }
 
     try {
+        if (!(await isShopPlan(req.user.id, req.session, payload.subscription_plan_id))) {
+            return res.status(400).json({ error: 'plan_not_found' });
+        }
+
         const token = await handlerAuthentication();
         console.log('Creating subscription...');
         const response = await axios.post(NOWPAYMENTS_BASE_URL + '/subscriptions', payload, {

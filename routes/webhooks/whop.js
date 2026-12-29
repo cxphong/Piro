@@ -3,7 +3,7 @@ const { WhopWh, Outbox } = require("../../models");
 const router = Router();
 const { whop_status, whop_status_transit_to } = require("../../lib/whop_status");
 const { Payment } = require("../../models");
-const { makeWebhookValidator } = require("../../lib/whop-signature");
+const { verifyWhop, requireSignature } = require("../../lib/webhook-signature");
 const { sequelize } = require("../../models");
 
 /**
@@ -24,25 +24,8 @@ const { sequelize } = require("../../models");
  *       200:
  *         description: Successfully processed event
  */
-router.post("/", async (req, res) => {
+router.post("/", requireSignature("whop", verifyWhop), async (req, res) => {
   try {
-    console.log(req.headers);
-    const validator = await makeWebhookValidator({
-        webhookSecret: process.env.WHOP_WEBHOOK_SECRET,
-        signatureHeaderName: "x-whop-signature",
-        maxSkewSeconds: 300,
-    });
-
-    const result = validator({
-        rawBody: JSON.stringify(req.body),
-        getHeader: (name) => req.headers[name.toLowerCase()],
-    });
-
-    // if (!result.valid) {
-    //     console.error("Whop webhook validation failed", result);
-    //     return res.sendStatus(401);
-    // }
-
     const event = normalizeWhopPayment(req.body.data);
 
     await sequelize.transaction(async (t) => {
@@ -95,7 +78,7 @@ router.post("/", async (req, res) => {
       res.sendStatus(200);
     });
   } catch (e) {
-    console.error('Changelly webhook error', e);
+    console.error('Whop webhook error', e);
     // Fail → let provider retry
     res.sendStatus(500);
   }

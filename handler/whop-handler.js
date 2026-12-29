@@ -1,5 +1,6 @@
 const { UserWhopMap, Whop, WhopPlan } = require('../models');
 const axios = require('axios');
+const { checkoutPrice } = require('../lib/checkout-price');
 
 const createWhopPlan = async (amount, api_key, product_id) => {
   try {
@@ -78,7 +79,9 @@ const createWhopCheckoutSession = async (plan_id, api_key) => {
 };
 
 const handler = async (req, res) => {
-  const { amount } = req.body;
+  const price = await checkoutPrice(req.session);
+  if (price?.currency !== 'usd') return res.status(400).json({ error: price ? 'only_usd_supported' : 'session_has_no_price' });
+  const { amount } = price;
   const userId = req.user.id;
 
   try {
@@ -95,7 +98,9 @@ const handler = async (req, res) => {
     }
 
     // Try to find existing Whop plan
-    let whopPlan = await WhopPlan.findOne({
+    // Cột price là số nguyên, nên giá lẻ như 9.99 không lưu lại để dùng lần sau được: nó sẽ thành gói 10
+    const reusable = Number.isInteger(amount);
+    let whopPlan = reusable && await WhopPlan.findOne({
       where: { whopId: whop.id, price: amount }
     });
 
@@ -109,7 +114,7 @@ const handler = async (req, res) => {
       }
 
       // Optionally persist it to DB
-      whopPlan = await WhopPlan.create({
+      whopPlan = !reusable ? plan : await WhopPlan.create({
         id: plan.id, // assuming the API returns `id`
         whopId: whop.id,
         name: `${amount}$ Plan`,

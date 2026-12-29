@@ -11,9 +11,7 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
     
     const { provider } = req.body;
-    console.log(provider);
-    const handler = handlerProvider[provider];
-    console.log(handler);
+    const handler = Object.hasOwn(handlerProvider, provider) ? handlerProvider[provider] : null;
 
     if (!handler) {
         return res.status(400).json({ error: 'Provider not found' });
@@ -23,11 +21,19 @@ router.post('/', async (req, res) => {
         return res.status(401).json({ error: 'Session not found' });
     }
     
-    await handler(req, res);
+    try {
+        await handler(req, res);
+    } catch (e) {
+        console.error('POST /payments error:', e);
+        if (!res.headersSent) res.status(500).json({ error: 'internal' });
+    }
 });
 
 router.get('/:id', async (req, res) => {
-    const payment = await Payment.findByPk(req.params.id);
+    // Khách chỉ xem được đơn của chính phiên thanh toán này
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(404).json({ error: 'not_found' });
+    const payment = await Payment.findOne({ where: { id: req.params.id, session_id: req.session.id } });
+    if (!payment) return res.status(404).json({ error: 'not_found' });
     res.json(payment);
 });
 

@@ -60,10 +60,6 @@ module.exports = async function authSignedCheckout(req, res, next) {
       return res.status(410).json({ error: 'session_expired' });
     }
 
-    if (session.meta?.plan_id && session.meta.plan_id !== plan_id) {
-      return res.status(409).json({ error: 'plan_mismatch' });
-    }
-
     const user = await db.User.findByPk(apiKey.userId);
     req.user = user;
     req.session = session;
